@@ -79,10 +79,10 @@ export const sortPartners = <P extends Partner>(
     .sort((a, b) =>
       // Primary sort: available partners first, then by busyUntil ascending
       compareOptionalDates(a.busyUntil, b.busyUntil, (aBusy, bBusy) => aBusy.getTime() - bBusy.getTime())
-      // Then: game score (descending) - always 0 if no gameTags are provided
-      || b.gameScore - a.gameScore
       // Then: partners with planned streams go to the bottom, with streams furthest in the future first
       || compareOptionalDates(a.nextStream, b.nextStream, (aNext, bNext) => bNext.getTime() - aNext.getTime())
+      // Then: game score (descending) - always 0 if no gameTags are provided
+      || b.gameScore - a.gameScore
       // Then: partners without open asks first, then by most recent open ask date (earliest first)
       || compareOptionalDates(a.latestOpenAsk, b.latestOpenAsk, (aAsk, bAsk) => aAsk.getTime() - bAsk.getTime())
       // Then: by calculated last streamed ascending (earlier/never streamed comes first)

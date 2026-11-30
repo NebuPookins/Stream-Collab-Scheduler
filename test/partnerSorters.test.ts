@@ -29,6 +29,20 @@ describe('sortPartners', () => {
     expect(sortedIds([partner('A'), partner('B')], games)).toEqual(['B', 'A']);
   });
 
+  it('puts partners with a planned stream after those without, even if they score higher on the game', () => {
+    const games = [game({ asks: [ask('A', true)], scheduledTimes: [daysFromNow(3)] })];
+    const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
+    const sorted = sortPartners([lover, partner('B')], games, 10, ['horror']).map(p => p.id);
+    expect(sorted).toEqual(['B', 'A']);
+  });
+
+  it('among partners with nothing planned, puts higher game scores first', () => {
+    const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
+    const hater: Partner = { ...partner('C'), hatesTags: ['horror'] };
+    const sorted = sortPartners([hater, partner('B'), lover], [], 10, ['horror']).map(p => p.id);
+    expect(sorted).toEqual(['A', 'B', 'C']);
+  });
+
   it('ignores planned streams of trashed games', () => {
     const games = [game({ trashed: true, asks: [ask('A', true)], scheduledTimes: [daysFromNow(3)] })];
     expect(sortedIds([partner('B'), partner('A')], games)).toEqual(['A', 'B']);

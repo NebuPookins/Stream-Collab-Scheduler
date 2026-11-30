@@ -367,6 +367,16 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
         <label className={`col-sm-${labelBoostrapColumns} col-form-label`}>Store Page URL</label>
         <div className={`col-sm-${fieldBootstrapColumns}`}>
           <input className="form-control" value={storeUrlInput} onChange={e => setStoreUrlInput(e.target.value)} />
+          {name.trim() && (
+            <a
+              className="form-text d-inline-block"
+              href={`https://store.steampowered.com/search?${new URLSearchParams({ term: name.trim() }).toString()}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Search Steam for "{name.trim()}"
+            </a>
+          )}
         </div>
       </div>
       <div className="row mb-3">

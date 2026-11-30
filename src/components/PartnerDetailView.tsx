@@ -167,26 +167,22 @@ const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) =>
           );
         }
         
-        return { 
-          ...game, 
+        return {
+          ...game,
           score,
           availableForScheduledTimes
         };
       })
       .sort((a, b) => {
-        // Primary sort: availability for scheduled times (available first)
-        if (a.availableForScheduledTimes !== b.availableForScheduledTimes) {
-          return a.availableForScheduledTimes ? -1 : 1;
-        }
-        // Secondary sort: score descending
-        if (a.score !== b.score) {
-          return b.score - a.score;
-        }
-        // Tertiary sort: effective deadline ascending (nulls last)
+        // Primary sort: effective deadline ascending (no deadline last)
         const t1 = getEffectiveDeadline(a)?.getTime() ?? Infinity;
         const t2 = getEffectiveDeadline(b)?.getTime() ?? Infinity;
         if (t1 !== t2) {
           return t1 - t2;
+        }
+        // Secondary sort: score descending (loved tags add, hated tags subtract)
+        if (a.score !== b.score) {
+          return b.score - a.score;
         }
         return 0;
       });
@@ -323,6 +319,46 @@ const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) =>
         </div>
       </div>
 
+      <h3 className="mt-4">Relevant Games ({relevantGames.length})</h3>
+      {relevantGames.length > 0 ? (
+        <ul className="list-group">
+          {relevantGames.map(game => (
+            <li key={game.id} className={`list-group-item d-flex justify-content-between align-items-center ${!game.availableForScheduledTimes ? 'list-group-item-warning' : ''}`}>
+              <div>
+                <Link to={`/games/${game.id}`}>{game.name}</Link>
+                <span className="ms-2">
+                  (Score: {game.score})
+                  {game.tags?.map(tag => {
+                    if (partner.lovesTags?.includes(tag)) {
+                      return <span key={`${game.id}-loves-${tag}`} title={`Loves: ${tag}`} className="ms-1">❤️</span>;
+                    }
+                    if (partner.hatesTags?.includes(tag)) {
+                      return <span key={`${game.id}-hates-${tag}`} title={`Hates: ${tag}`} className="ms-1">🗑️</span>;
+                    }
+                    return null;
+                  })}
+                </span>
+                {!game.availableForScheduledTimes && game.scheduledTimes && game.scheduledTimes.length > 0 && (
+                  <span className="ms-2 badge bg-warning text-dark" title="Partner not available for scheduled times">
+                    ⚠️ Schedule Conflict
+                  </span>
+                )}
+              </div>
+              <small className="text-muted">
+                {game.deadline ? `Deadline: ${formatDate(new Date(game.deadline), store.settings.dateFormat)} (${formatDistanceToNow(new Date(game.deadline), { addSuffix: true })})` : 'No deadline'}
+                {formatScheduledTimes(game.scheduledTimes, store.settings.dateFormat) && (
+                  <span className="ms-2">
+                    {game.deadline ? ' • ' : ''}Scheduled: {formatScheduledTimes(game.scheduledTimes, store.settings.dateFormat)}
+                  </span>
+                )}
+              </small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No relevant games found for this partner based on current criteria.</p>
+      )}
+
       <div className="mt-4">
         <h3>Events</h3>
         {partnerEvents.length > 0 ? (
@@ -372,46 +408,6 @@ const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) =>
           <p>No events found for this partner.</p>
         )}
       </div>
-
-      <h3 className="mt-4">Relevant Games ({relevantGames.length})</h3>
-      {relevantGames.length > 0 ? (
-        <ul className="list-group">
-          {relevantGames.map(game => (
-            <li key={game.id} className={`list-group-item d-flex justify-content-between align-items-center ${!game.availableForScheduledTimes ? 'list-group-item-warning' : ''}`}>
-              <div>
-                <Link to={`/games/${game.id}`}>{game.name}</Link>
-                <span className="ms-2">
-                  (Score: {game.score})
-                  {game.tags?.map(tag => {
-                    if (partner.lovesTags?.includes(tag)) {
-                      return <span key={`${game.id}-loves-${tag}`} title={`Loves: ${tag}`} className="ms-1">❤️</span>;
-                    }
-                    if (partner.hatesTags?.includes(tag)) {
-                      return <span key={`${game.id}-hates-${tag}`} title={`Hates: ${tag}`} className="ms-1">🗑️</span>;
-                    }
-                    return null;
-                  })}
-                </span>
-                {!game.availableForScheduledTimes && game.scheduledTimes && game.scheduledTimes.length > 0 && (
-                  <span className="ms-2 badge bg-warning text-dark" title="Partner not available for scheduled times">
-                    ⚠️ Schedule Conflict
-                  </span>
-                )}
-              </div>
-              <small className="text-muted">
-                {game.deadline ? `Deadline: ${formatDate(new Date(game.deadline), store.settings.dateFormat)} (${formatDistanceToNow(new Date(game.deadline), { addSuffix: true })})` : 'No deadline'}
-                {formatScheduledTimes(game.scheduledTimes, store.settings.dateFormat) && (
-                  <span className="ms-2">
-                    {game.deadline ? ' • ' : ''}Scheduled: {formatScheduledTimes(game.scheduledTimes, store.settings.dateFormat)}
-                  </span>
-                )}
-              </small>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>No relevant games found for this partner based on current criteria.</p>
-      )}
     </div>
   );
 };

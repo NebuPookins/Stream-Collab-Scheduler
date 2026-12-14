@@ -11,6 +11,9 @@ const ask = (askedOn: Date, confirmed: boolean | null = null): AskRecord => ({
   confirmed,
 });
 
+const t1 = new Date('2026-11-10T18:00:00Z');
+const t2 = new Date('2026-11-11T18:00:00Z');
+
 const game = (overrides: Partial<Game>): Game => ({
   id: 'g',
   name: 'Game',
@@ -28,6 +31,25 @@ describe('isAskPending', () => {
   it('treats an unanswered ask older than the expiry threshold as not pending', () => {
     const a = ask(daysAgo(EXPIRY_DAYS + 1));
     expect(isAskPending(game({ asks: [a] }), a, now, EXPIRY_DAYS)).toBe(false);
+  });
+});
+
+describe('isAskPending and per-date answers', () => {
+  it('is not pending once the partner answered a current candidate time, even with no confirmation', () => {
+    const a: AskRecord = { ...ask(daysAgo(1)), availability: [{ time: t1, available: false }] };
+    expect(isAskPending(game({ asks: [a], scheduledTimes: [t1, t2] }), a, now, EXPIRY_DAYS)).toBe(false);
+  });
+
+  it('is still pending when the only answer is for a time no longer scheduled', () => {
+    const a: AskRecord = { ...ask(daysAgo(1)), availability: [{ time: t2, available: false }] };
+    expect(isAskPending(game({ asks: [a], scheduledTimes: [t1] }), a, now, EXPIRY_DAYS)).toBe(true);
+  });
+
+  it('does not count a thumbs-up declined for the only date toward the needed partners', () => {
+    const pending = { ...ask(daysAgo(1)), partnerId: 'B' };
+    const declined: AskRecord = { ...ask(daysAgo(2), true), partnerId: 'C', availability: [{ time: t1, available: false }] };
+    const g = game({ desiredPartners: 1, asks: [pending, declined], scheduledTimes: [t1] });
+    expect(isAskPending(g, pending, now, EXPIRY_DAYS)).toBe(true);
   });
 });
 
@@ -61,5 +83,11 @@ describe('getPartnerGameStates', () => {
   it('still reports confirmed streams regardless of when they were asked', () => {
     const games = [game({ id: 'old', asks: [ask(daysAgo(30), true)] })];
     expect(getPartnerGameStates(partner, games, EXPIRY_DAYS, undefined, now).plannedStreams.map(g => g.id)).toEqual(['old']);
+  });
+
+  it('omits a game whose only date the partner declined despite a thumbs-up', () => {
+    const declined: AskRecord = { ...ask(daysAgo(1), true), availability: [{ time: t1, available: false }] };
+    const games = [game({ id: 'x', asks: [declined], scheduledTimes: [t1] })];
+    expect(getPartnerGameStates(partner, games, EXPIRY_DAYS, undefined, now).plannedStreams).toEqual([]);
   });
 });

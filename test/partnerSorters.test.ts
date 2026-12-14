@@ -107,3 +107,12 @@ describe('findLatestOpenAsk', () => {
     expect(findLatestOpenAsk(partner('A'), games, new Date(), 10)).toBeUndefined();
   });
 });
+
+describe('sortPartners with a declined only date', () => {
+  it('does not push a partner down for a game whose only date they declined', () => {
+    const when = daysFromNow(3);
+    const declined: AskRecord = { ...ask('A', true), availability: [{ time: when, available: false }] };
+    const games = [game({ asks: [declined], scheduledTimes: [when] })];
+    expect(sortedIds([partner('A'), partner('B')], games)).toEqual(['A', 'B']);
+  });
+});

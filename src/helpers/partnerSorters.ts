@@ -1,6 +1,7 @@
 import { Partner, Game } from '../types';
 import { calculateGameScoreForPartner } from './tagUtils';
 import { isAskPending } from './storeUtils';
+import { isCommitted } from './availability';
 
 const latestDate = (dates: Date[]): Date | undefined =>
   dates.length > 0 ? new Date(Math.max(...dates.map(date => date.getTime()))) : undefined;
@@ -10,7 +11,7 @@ const earliestDate = (dates: Date[]): Date | undefined =>
 
 export const calculateLastStreamed = (partner: Partner, games: Game[]): Date | undefined => {
   const gameDates = games
-    .filter(game => game.asks.some(ask => ask.partnerId === partner.id && ask.confirmed === true))
+    .filter(game => game.asks.some(ask => ask.partnerId === partner.id && isCommitted(ask, game.scheduledTimes ?? [])))
     .flatMap(game => game.done?.date ? [new Date(game.done.date)] : []);
   const knownDates = partner.lastStreamedWith ? [new Date(partner.lastStreamedWith)] : [];
 
@@ -20,7 +21,7 @@ export const calculateLastStreamed = (partner: Partner, games: Game[]): Date | u
 export const findNextScheduledStream = (partner: Partner, games: Game[], now: Date): Date | undefined => {
   const futureScheduledTimes = games
     .filter(game => !game.trashed && !game.done)
-    .filter(game => game.asks.some(ask => ask.partnerId === partner.id && ask.confirmed === true))
+    .filter(game => game.asks.some(ask => ask.partnerId === partner.id && isCommitted(ask, game.scheduledTimes ?? [])))
     .flatMap(game => game.scheduledTimes ?? [])
     .filter(scheduledTime => scheduledTime > now)
     .map(scheduledTime => new Date(scheduledTime));

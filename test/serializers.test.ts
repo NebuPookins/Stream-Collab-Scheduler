@@ -44,6 +44,29 @@ describe('deserialize', () => {
     expect(deserialize(JSON.stringify(store, null, 2))).toEqual(store);
   });
 
+  it('round-trips availability answers with their dates revived', () => {
+    const store = createStore();
+    const withAvailability: Store = {
+      ...store,
+      games: [{
+        ...store.games[0],
+        asks: [{
+          ...store.games[0].asks[0],
+          availability: [
+            { time: new Date('2025-07-01T20:00:00.000Z'), available: true },
+            { time: new Date('2025-07-03T20:00:00.000Z'), available: false },
+          ],
+        }],
+      }],
+    };
+    expect(deserialize(serialize(withAvailability))).toEqual(withAvailability);
+  });
+
+  it('loads asks saved without availability', () => {
+    const [ask] = deserialize(serialize(createStore())).games[0].asks;
+    expect(ask.availability === undefined || ask.availability.length === 0).toBe(true);
+  });
+
   it('keeps user-entered text that looks like a timestamp as strings', () => {
     const [game] = deserialize(serialize(createStore())).games;
     expect(game.name).toBe('2025-01-01T00:00:00.000Z');

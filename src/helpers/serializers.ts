@@ -32,9 +32,12 @@ const toDate = (value: Date | string): Date => new Date(value);
 const toOptionalDate = (value: Date | string | null | undefined): Date | undefined =>
   value == null ? undefined : toDate(value);
 
-const reviveAsk = (ask: Revivable<AskRecord>): AskRecord => ({
+const reviveAsk = ({ availability, ...ask }: Revivable<AskRecord>): AskRecord => ({
   ...ask,
   askedOn: toDate(ask.askedOn),
+  ...(availability && {
+    availability: availability.map(answer => ({ ...answer, time: toDate(answer.time) })),
+  }),
 });
 
 const reviveGame = (game: Revivable<Game>): Game => ({

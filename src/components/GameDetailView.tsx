@@ -2,16 +2,20 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, set, startOfMinute } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { Store, AskRecord, Partner } from '../types';
 import { saveStore } from '../storage';
-import { formatDate, getDatePickerFormat } from '../helpers/dateFormatter';
+import { formatDate, formatDateTime, formatTimeOfDay, formatWeekday, getDatePickerFormat } from '../helpers/dateFormatter';
 import { getAllUniqueTags } from '../helpers/tagUtils';
 import { sortPartners } from '../helpers/partnerSorters';
 import { getSteamAppIdFromUrl, getSteamCoverUrl, getPartnerGameStates } from '../helpers/storeUtils'; // Added getPartnerGameStates
 import { isPartnerAvailable } from '../helpers/scheduleParser';
+import { candidateTimes, shouldShowAvailability, getAnswer, setAnswer, retimeAnswers, tallyTimes, isCommitted, hasReplied } from '../helpers/availability';
 import MarkdownNotesField from './MarkdownNotesField';
+import AvailabilityToggle from './AvailabilityToggle';
+
+const DATEPICKER_PORTAL_ID = 'datepicker-portal';
 
 interface GameDetailProps { store: Store; setStore: React.Dispatch<React.SetStateAction<Store | null>>; }
 
@@ -197,6 +201,10 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
     setAsks(updatedAsks);
   };
 
+  const candidates = candidateTimes(scheduledTimes);
+  const showDateColumns = shouldShowAvailability(candidates, asks);
+  const tallies = tallyTimes(asks, candidates);
+
   const labelBoostrapColumns = 3;
   const fieldBootstrapColumns = 12 - labelBoostrapColumns;
 
@@ -254,11 +262,31 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
     setScheduledTimes(scheduledTimes.filter(time => time.getTime() !== dateToRemove.getTime()));
   };
 
-  const updateScheduledTime = (oldDate: Date, newDate: Date) => {
-    const updatedTimes = scheduledTimes.map(time => 
-      time.getTime() === oldDate.getTime() ? newDate : time
+  const updateScheduledTime = (oldDate: Date, pickedDate: Date) => {
+    // Whole minutes only, so the time can match stored answers exactly.
+    const newDate = startOfMinute(pickedDate);
+    if (scheduledTimes.some(time => time.getTime() !== oldDate.getTime() && time.getTime() === newDate.getTime())) {
+      console.warn('updateScheduledTime: new time is already scheduled; ignoring the edit', {
+        gameId: game.id,
+        oldTime: oldDate.toISOString(),
+        newTime: newDate.toISOString(),
+      });
+      return;
+    }
+    setScheduledTimes(scheduledTimes.map(time => time.getTime() === oldDate.getTime() ? newDate : time));
+    setAsks(retimeAnswers(asks, oldDate, newDate));
+  };
+
+  const handleAnswerChange = (partnerId: string, time: Date, answer: boolean | null) => {
+    setAsks(asks.map(ask => ask.partnerId === partnerId ? setAnswer(ask, time, answer, candidates) : ask));
+  };
+
+  const pickTime = (time: Date) => {
+    const ok = window.confirm(
+      `Schedule only ${formatDateTime(time, store.settings.dateFormat)}? ` +
+      `This removes the other scheduled times. Recorded answers are kept.`
     );
-    setScheduledTimes(updatedTimes);
+    if (ok) setScheduledTimes([time]);
   };
 
   const getDiscordTimestamp = (date: Date) => {
@@ -460,7 +488,7 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
                   </div>
                   &nbsp;
                   <span className="me-2" style={{ fontSize: '0.95em', minWidth: '2.5em', textAlign: 'center' }}>
-                    {time.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}
+                    {formatWeekday(time).toUpperCase()}
                   </span>
                   <code className="me-2" style={{ fontSize: '0.9em' }}>
                     {getDiscordTimestamp(time)}
@@ -487,11 +515,15 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
                     // If the user picked a date (not a time), and the time is 00:00, set to defaultScheduledHour/minute
                     const hour = store.settings.defaultScheduledHour ?? 18;
                     const minute = store.settings.defaultScheduledMinute ?? 0;
-                    const d = new Date(date);
-                    if (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0) {
-                      d.setHours(hour, minute, 0, 0);
+                    const picked = startOfMinute(date);
+                    const d = picked.getHours() === 0 && picked.getMinutes() === 0
+                      ? set(picked, { hours: hour, minutes: minute })
+                      : picked;
+                    if (scheduledTimes.some(time => time.getTime() === d.getTime())) {
+                      console.warn('Add scheduled time: time is already scheduled; ignoring it', { time: d, scheduledTimes });
+                    } else {
+                      setScheduledTimes([...scheduledTimes, d]);
                     }
-                    setScheduledTimes([...scheduledTimes, d]);
                   }
                 }}
                 showTimeSelect
@@ -521,7 +553,7 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
             )
           </h3>
           <ul className="list-group mb-3">
-            {asks.filter(a => a.confirmed === true).map(a => {
+            {asks.filter(a => isCommitted(a, scheduledTimes)).map(a => {
               const partner = store.partners.find(p => p.id === a.partnerId);
               return (
                 <li key={a.partnerId} className="list-group-item">
@@ -540,22 +572,31 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
       ) : (
         <>
           <h3>Asked</h3>
+          <div id={DATEPICKER_PORTAL_ID} />
+          <div className="table-responsive">
           <table className="table">
             <thead>
               <tr>
                 <th>Partner</th>
-                <th>Asked on</th>
+                <th style={{ minWidth: '10rem' }}>Asked on</th>
                 <th>Response</th>
-                <th>Status</th>
+                {showDateColumns ? tallies.map(({ time, isBest }) => (
+                  <th key={time.getTime()} className={`text-nowrap ${isBest ? 'table-warning' : ''}`}>
+                    <div>{formatWeekday(time)}</div>
+                    <div>{formatDate(time, store.settings.dateFormat)}</div>
+                    <div className="fw-normal">{formatTimeOfDay(time)}</div>
+                  </th>
+                )) : <th>Status</th>}
                 <th>Delete</th>
               </tr>
             </thead>
             <tbody>
             {asks.sort((a,b) => new Date(a.askedOn).getTime() - new Date(b.askedOn).getTime()).map((a, index) => {
               const partner = store.partners.find(p=>p.id===a.partnerId);
+              const partnerName = partner?.name ?? 'Unknown Partner';
               // Ensure askedOn is a Date object for DatePicker
               const askedOnDate = typeof a.askedOn === 'string' ? new Date(a.askedOn) : a.askedOn;
-              const didntAnswer = (a.confirmed === null) && ((now.getTime() - askedOnDate.getTime())/(1000*60*60*24) > greyThreshold);
+              const didntAnswer = !hasReplied(a, scheduledTimes) && ((now.getTime() - askedOnDate.getTime())/(1000*60*60*24) > greyThreshold);
               const confirmedNo = a.confirmed === false;
               const confirmedYes = a.confirmed === true;
 
@@ -583,11 +624,45 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
                 </>
               ) : null;
 
+              const confirmationBoxes = (
+                <div className="d-flex gap-2">
+                  <div className="form-check">
+                    <input
+                      type="checkbox"
+                      className="form-check-input"
+                      id={`thumbs-up-${index}`}
+                      checked={a.confirmed === true}
+                      onChange={(e) => handleConfirmationChange(index, e.target.checked ? true : null)}
+                      title="Partner confirmed yes"
+                    />
+                    <label className="form-check-label" htmlFor={`thumbs-up-${index}`}>
+                      👍
+                    </label>
+                  </div>
+                  <div className="form-check">
+                    <input
+                      type="checkbox"
+                      className="form-check-input"
+                      id={`thumbs-down-${index}`}
+                      checked={a.confirmed === false}
+                      onChange={(e) => handleConfirmationChange(index, e.target.checked ? false : null)}
+                      title="Partner responded no"
+                    />
+                    <label className="form-check-label" htmlFor={`thumbs-down-${index}`}>
+                      👎
+                    </label>
+                  </div>
+                </div>
+              );
+
               return (
                 <tr key={a.partnerId + index} className={rowClassName}>
                   <th scope="row">
-                    {partner ? <Link to={`/partners/${partner.id}`}>{partner.name}</Link> : 'Unknown Partner'}
+                    {partner ? <Link to={`/partners/${partner.id}`}>{partnerName}</Link> : partnerName}
                     {tagFeedback && <span className="ms-2">{tagFeedback}</span>}
+                    {confirmedYes && !isCommitted(a, scheduledTimes) && (
+                      <small className="ms-2 text-muted fw-normal">can't make the picked date</small>
+                    )}
                   </th>
                   <td>
                     <DatePicker
@@ -595,6 +670,7 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
                       onChange={(date) => handleAskChange(index, 'askedOn', date || new Date())}
                       className="form-control form-control-sm d-inline-block"
                       dateFormat={getDatePickerFormat(store.settings.dateFormat)}
+                      portalId={DATEPICKER_PORTAL_ID}
                     />
                     {askedOnDate instanceof Date && !isNaN(askedOnDate.getTime()) ? (
                       <small className="ms-2 text-muted">
@@ -603,44 +679,42 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
                     ) : null}
                     </td>
                     <td>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm d-inline-block"
-                      style={{ width: 'auto', minWidth: '200px' }}
-                      value={a.response || ''}
-                      onChange={(e) => handleAskChange(index, 'response', e.target.value)}
-                    />
-                  </td>
-                  <td>
-                    <div className="d-flex gap-2">
-                      <div className="form-check">
-                        <input
-                          type="checkbox"
-                          className="form-check-input"
-                          id={`thumbs-up-${index}`}
-                          checked={a.confirmed === true}
-                          onChange={(e) => handleConfirmationChange(index, e.target.checked ? true : null)}
-                          title="Partner confirmed yes"
-                        />
-                        <label className="form-check-label" htmlFor={`thumbs-up-${index}`}>
-                          👍
-                        </label>
-                      </div>
-                      <div className="form-check">
-                        <input
-                          type="checkbox"
-                          className="form-check-input"
-                          id={`thumbs-down-${index}`}
-                          checked={a.confirmed === false}
-                          onChange={(e) => handleConfirmationChange(index, e.target.checked ? false : null)}
-                          title="Partner responded no"
-                        />
-                        <label className="form-check-label" htmlFor={`thumbs-down-${index}`}>
-                          👎
-                        </label>
-                      </div>
+                    <div className="d-flex align-items-center gap-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm d-inline-block"
+                        style={{ width: 'auto', minWidth: '200px' }}
+                        value={a.response || ''}
+                        onChange={(e) => handleAskChange(index, 'response', e.target.value)}
+                      />
+                      {showDateColumns && confirmationBoxes}
                     </div>
                   </td>
+                  {showDateColumns ? (
+                    tallies.map(({ time }) => {
+                      const answer = getAnswer(a, time);
+                      return (
+                        <td key={time.getTime()} className="text-nowrap">
+                          {confirmedNo ? (
+                            <span className="opacity-50">–</span>
+                          ) : (
+                            <>
+                              <AvailabilityToggle
+                                answer={answer}
+                                label={`${partnerName}, ${formatDateTime(time, store.settings.dateFormat)}`}
+                                onChange={(newAnswer) => handleAnswerChange(a.partnerId, time, newAnswer)}
+                              />
+                              {answer === null && partner && !isPartnerAvailable(partner.schedule || '', time) && (
+                                <span className="ms-1" title={partner.schedule || ''}>⚠️</span>
+                              )}
+                            </>
+                          )}
+                        </td>
+                      );
+                    })
+                  ) : (
+                    <td>{confirmationBoxes}</td>
+                  )}
                   <td>
                     <button className="btn btn-sm btn-danger" onClick={() => { deleteAsk(index); }}>Delete</button>
                   </td>
@@ -648,7 +722,45 @@ const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
               );
             })}
             </tbody>
+            {showDateColumns && (
+              <tfoot>
+                <tr>
+                  <th colSpan={3} scope="row">Can make it</th>
+                  {tallies.map(({ time, canMake, isBest }) => (
+                    <td key={time.getTime()} className={isBest ? 'table-warning fw-bold' : ''}>
+                      {canMake}{isBest && <span title="Best date" aria-label="Best date"> ★</span>}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
+                <tr>
+                  <th colSpan={3} scope="row">No answer yet</th>
+                  {tallies.map(({ time, noAnswer, isBest }) => (
+                    <td key={time.getTime()} className={isBest ? 'table-warning' : ''}>{noAnswer}</td>
+                  ))}
+                  <td />
+                </tr>
+                {candidates.length >= 2 && (
+                  <tr>
+                    <th colSpan={3} scope="row" />
+                    {tallies.map(({ time }) => (
+                      <td key={time.getTime()}>
+                        <button
+                          className="btn btn-sm btn-outline-primary"
+                          onClick={() => pickTime(time)}
+                          aria-label={`Pick ${formatDateTime(time, store.settings.dateFormat)}`}
+                        >
+                          Pick
+                        </button>
+                      </td>
+                    ))}
+                    <td />
+                  </tr>
+                )}
+              </tfoot>
+            )}
           </table>
+          </div>
 
           <h3>Available</h3>
           <ul className="list-group mb-3">

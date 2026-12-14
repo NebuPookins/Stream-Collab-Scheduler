@@ -1,3 +1,17 @@
+/**
+ * A partner's answer about one candidate time of a game.
+ */
+export interface TimeAnswer {
+  /**
+   * The candidate time this answers, matched against the game's scheduledTimes by exact timestamp.
+   */
+  time: Date;
+  /**
+   * true = the partner can make it, false = they can't.
+   */
+  available: boolean;
+}
+
 export interface AskRecord {
   partnerId: string;
   askedOn: Date;
@@ -9,6 +23,13 @@ export interface AskRecord {
    * The partner's response. true = yes, false = no, null = no response yet.
    */
   confirmed: boolean | null;
+  /**
+   * Which of the game's candidate times the partner can make. A time with no
+   * entry has not been answered yet. Entries are kept even when their time is
+   * no longer one of the game's scheduledTimes, so re-adding the time restores
+   * the answer. Absent in data saved before this field existed.
+   */
+  availability?: TimeAnswer[];
 }
 
 export interface Game {

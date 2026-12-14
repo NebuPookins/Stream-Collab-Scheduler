@@ -9,6 +9,7 @@ import { getAllUniqueTags, calculateGameScoreForPartner, getConflictingTags } fr
 import { formatDistanceToNow } from 'date-fns';
 import { isPartnerAvailable, getScheduleDescription } from '../helpers/scheduleParser';
 import { calculateLastStreamed } from '../helpers/partnerSorters';
+import { committedAsks } from '../helpers/availability';
 
 // Define interfaces for the combined event types
 interface EventBase {
@@ -121,9 +122,9 @@ const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) =>
 
     // Add Game Done events
     nonTrashedGames.forEach(game => {
-      if (game.done && game.asks.some(a => a.partnerId === id && a.confirmed === true)) {
+      if (game.done && committedAsks(game).some(a => a.partnerId === id)) {
         const otherConfirmedPartners = store.partners.filter(p =>
-          p.id !== id && game.asks.some(a => a.partnerId === p.id && a.confirmed === true)
+          p.id !== id && committedAsks(game).some(a => a.partnerId === p.id)
         );
         events.push({
           type: 'done',
@@ -146,7 +147,7 @@ const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) =>
         if (game.done) {
           return false;
         }
-        const confirmedAsks = game.asks.filter(a => a.confirmed === true).length;
+        const confirmedAsks = committedAsks(game).length;
         if (game.desiredPartners <= confirmedAsks) {
           return false;
         }

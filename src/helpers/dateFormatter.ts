@@ -24,6 +24,21 @@ export function formatDate(date: Date, format: DateFormatOption): string {
   }
 }
 
+/** The abbreviated English weekday, e.g. "Fri". */
+export function formatWeekday(date: Date): string {
+  return date.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+/** The local time of day, e.g. "6:00 PM". */
+export function formatTimeOfDay(date: Date): string {
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** The date in the given format followed by the time of day. */
+export function formatDateTime(date: Date, format: DateFormatOption): string {
+  return `${formatDate(date, format)} ${formatTimeOfDay(date)}`;
+}
+
 export function getDatePickerFormat(format: DateFormatOption): string {
   switch (format) {
     case "YYYY-MM-DD":

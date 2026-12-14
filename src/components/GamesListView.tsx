@@ -7,6 +7,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { getSteamAppIdFromUrl, getSteamCoverUrl } from '../helpers/storeUtils';
 import { formatScheduledTimes, getEffectiveDeadline, isDeadlineApproaching } from '../helpers/dateFormatter';
 import { sortUnmetGames } from '../helpers/gameSorters';
+import { committedAsks, hasReplied } from '../helpers/availability';
 
 interface GamesListProps {
   store: Store;
@@ -27,8 +28,8 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
   doneGames.sort((a, b) => (b.done?.date.getTime() ?? 0) - (a.done?.date.getTime() ?? 0));
 
   // Split and sort not-done games
-  const met = notDoneGames.filter(g => g.asks.filter(a => a.confirmed === true).length >= g.desiredPartners);
-  const unmet = notDoneGames.filter(g => g.asks.filter(a => a.confirmed === true).length < g.desiredPartners);
+  const met = notDoneGames.filter(g => committedAsks(g).length >= g.desiredPartners);
+  const unmet = notDoneGames.filter(g => committedAsks(g).length < g.desiredPartners);
   
   const sortedUnmetGames = sortUnmetGames(unmet);
   const now = new Date();
@@ -115,7 +116,7 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
                 {formatScheduledTimes(g.scheduledTimes, store.settings.dateFormat)}
               </td>
               <td>
-                {g.asks.filter(a => a.confirmed === true).length}/{g.desiredPartners}
+                {committedAsks(g).length}/{g.desiredPartners}
               </td>
               <td>
                 {(() => {
@@ -124,7 +125,7 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
                     const askedDate = new Date(a.askedOn);
                     const diffTime = Math.abs(today.getTime() - askedDate.getTime());
                     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                    return (a.confirmed === null) && diffDays <= store.settings.greyThresholdDays;
+                    return !hasReplied(a, g.scheduledTimes ?? []) && diffDays <= store.settings.greyThresholdDays;
                   }).length;
                   return recentAsks.toString();
                 })()}
@@ -172,8 +173,7 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
               {formatScheduledTimes(g.scheduledTimes, store.settings.dateFormat)}
             </td>
             <td>
-              {g.asks
-                .filter(ask => ask.confirmed === true)
+              {committedAsks(g)
                 .map((ask, index, arr) => {
                   const partner = store.partners.find(p => p.id === ask.partnerId);
                   return partner ? (
@@ -225,8 +225,7 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
                   {g.done ? formatDate(g.done.date, store.settings.dateFormat) : 'Not done'}
                 </td>
               <td>
-                {g.asks
-                  .filter(ask => ask.confirmed === true)
+                {committedAsks(g)
                   .map((ask, index, arr) => {
                     const partner = store.partners.find(p => p.id === ask.partnerId);
                     return partner ? (

@@ -28,7 +28,8 @@ export function getSteamCoverUrl(steamAppId: string | undefined): string | undef
   return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/header.jpg`;
 }
 
-import { Partner, Game, AskRecord } from '../types'; // Added import
+import { Partner, Game, AskRecord } from '../types';
+import { committedAsks, hasReplied, isCommitted } from './availability';
 
 export interface PartnerGameStates {
   plannedStreams: Game[];
@@ -39,15 +40,15 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Whether an ask is still waiting for a response that could matter: the game is active,
- * the partner hasn't answered, the game still needs partners, the deadline hasn't passed,
+ * the partner hasn't replied (no 👍/👎 and no per-date answer for a current candidate time), the game still needs partners, the deadline hasn't passed,
  * and the ask was made within the last `unansweredAskExpiryDays` days. An ask with an
  * invalid askedOn date is treated as expired.
  */
 export function isAskPending(game: Game, ask: AskRecord, now: Date, unansweredAskExpiryDays: number): boolean {
-  if (game.trashed || game.done || ask.confirmed !== null) {
+  if (game.trashed || game.done || hasReplied(ask, game.scheduledTimes ?? [])) {
     return false;
   }
-  const gameHasAllNeededConfirmations = game.desiredPartners <= game.asks.filter(a => a.confirmed === true).length;
+  const gameHasAllNeededConfirmations = game.desiredPartners <= committedAsks(game).length;
   const deadlinePassed = game.deadline !== undefined && new Date(game.deadline) < now;
   const askedOnMs = new Date(ask.askedOn).getTime();
   if (Number.isNaN(askedOnMs)) {
@@ -77,7 +78,7 @@ export function getPartnerGameStates(
     });
 
   return {
-    plannedStreams: partnerAsks.filter(({ ask }) => ask.confirmed === true).map(({ game }) => game),
+    plannedStreams: partnerAsks.filter(({ game, ask }) => isCommitted(ask, game.scheduledTimes ?? [])).map(({ game }) => game),
     pendingAsks: partnerAsks
       .filter(({ game, ask }) => isAskPending(game, ask, now, unansweredAskExpiryDays))
       .map(({ game }) => game),

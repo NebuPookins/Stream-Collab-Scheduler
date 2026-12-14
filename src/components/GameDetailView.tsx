@@ -14,6 +14,7 @@ import { isPartnerAvailable } from '../helpers/scheduleParser';
 import MarkdownNotesField from './MarkdownNotesField';
 
 interface GameDetailProps { store: Store; setStore: React.Dispatch<React.SetStateAction<Store | null>>; }
+interface GameEditorProps extends GameDetailProps { gameIndex: number; }
 
 interface PartnerWithAvailability extends Partner {
   availableForScheduledTimes: boolean;
@@ -55,10 +56,20 @@ const AskDialog: React.FC<{ message: string; onClose: () => void }> = ({ message
   );
 };
 
+// Looks up the game before rendering the editor, so the editor's hooks always
+// run unconditionally: moving between a missing and an existing game on this
+// route (e.g. via browser history) must not change how many hooks a component calls.
+// Keying the editor by id also gives each game fresh transient UI state (half-typed
+// inputs, open dialogs); the editor's sync effect still handles store changes to the same game.
 const GameDetailView: React.FC<GameDetailProps> = ({ store, setStore }) => {
-  const { id } = useParams(); const navigate = useNavigate();
+  const { id } = useParams();
   const gameIndex = store.games.findIndex(g => g.id === id);
   if (gameIndex < 0) return <div>Not found</div>;
+  return <GameDetailEditor key={id} store={store} setStore={setStore} gameIndex={gameIndex} />;
+};
+
+const GameDetailEditor: React.FC<GameEditorProps> = ({ store, setStore, gameIndex }) => {
+  const navigate = useNavigate();
   const game = store.games[gameIndex];
   
   const [name, setName] = useState(game.name);

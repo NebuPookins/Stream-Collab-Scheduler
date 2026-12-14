@@ -35,11 +35,24 @@ interface GameDoneEvent extends EventBase {
 type PartnerEvent = AskRequestEvent | BusyEvent | GameDoneEvent;
 
 interface PartnerDetailProps { store: Store; setStore: React.Dispatch<React.SetStateAction<Store | null>>; }
+interface PartnerEditorProps extends PartnerDetailProps { idx: number; }
+
+// Looks up the partner before rendering the editor, so the editor's hooks always
+// run unconditionally: moving between a missing and an existing partner on this
+// route (e.g. via browser history) must not change how many hooks a component calls.
+// Keying the editor by id also gives each partner fresh transient UI state (half-typed
+// inputs, open dialogs); the editor's sync effect still handles store changes to the same partner.
 const PartnerDetailView: React.FC<PartnerDetailProps> = ({ store, setStore }) => {
-  const { id } = useParams<{ id: string }>(); const navigate = useNavigate();
-  const idx = store.partners.findIndex(p=>p.id===id!);
-  if(idx<0) return <div>Not found</div>;
+  const { id } = useParams<{ id: string }>();
+  const idx = store.partners.findIndex(p => p.id === id);
+  if (idx < 0) return <div>Not found</div>;
+  return <PartnerDetailEditor key={id} store={store} setStore={setStore} idx={idx} />;
+};
+
+const PartnerDetailEditor: React.FC<PartnerEditorProps> = ({ store, setStore, idx }) => {
+  const navigate = useNavigate();
   const partner = store.partners[idx];
+  const id = partner.id;
   // Editable fields
   const [name, setName] = useState(partner.name);
   const [lastStreamedWith, setLastStreamedWith] = useState<Date|undefined>(partner.lastStreamedWith);

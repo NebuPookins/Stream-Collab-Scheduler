@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Game, Store } from '../types';
 import { formatDate } from '../helpers/dateFormatter';
 import { formatDistanceToNow } from 'date-fns';
-import { getSteamAppIdFromUrl, getSteamCoverUrl } from '../helpers/storeUtils';
+import { getSteamAppIdFromUrl, getSteamCoverUrl, isStale } from '../helpers/storeUtils';
 import { formatScheduledTimes, getEffectiveDeadline, isDeadlineApproaching } from '../helpers/dateFormatter';
 import { sortUnmetGames } from '../helpers/gameSorters';
 import { committedAsks, hasReplied } from '../helpers/availability';
@@ -114,6 +114,9 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
               </td>
               <td>
                 {formatScheduledTimes(g.scheduledTimes, store.settings.dateFormat)}
+                {isStale(g, now) && (
+                  <span className="ms-1 badge bg-warning text-dark" title="All scheduled times have passed. Mark this game done or trash it.">⏰ Past</span>
+                )}
               </td>
               <td>
                 {committedAsks(g).length}/{g.desiredPartners}
@@ -171,6 +174,9 @@ const GamesListView: React.FC<GamesListProps> = ({ store, setStore }) => {
             <td>{g.deadline ? `${formatDate(g.deadline, store.settings.dateFormat)} (${formatDistanceToNow(g.deadline, { addSuffix: true })})` : 'No deadline'}</td>
             <td>
               {formatScheduledTimes(g.scheduledTimes, store.settings.dateFormat)}
+              {isStale(g, now) && (
+                <span className="ms-1 badge bg-warning text-dark" title="All scheduled times have passed. Mark this game done or trash it.">⏰ Past</span>
+              )}
             </td>
             <td>
               {committedAsks(g)

@@ -1,5 +1,5 @@
 import { AskRecord, Game, Partner } from '../src/types';
-import { DAY_MS, getPartnerGameStates, isAskPending } from '../src/helpers/storeUtils';
+import { DAY_MS, getPartnerGameStates, isAskPending, isStale } from '../src/helpers/storeUtils';
 
 const EXPIRY_DAYS = 10;
 const now = new Date('2026-11-02T12:00:00Z');
@@ -89,5 +89,45 @@ describe('getPartnerGameStates', () => {
     const declined: AskRecord = { ...ask(daysAgo(1), true), availability: [{ time: t1, available: false }] };
     const games = [game({ id: 'x', asks: [declined], scheduledTimes: [t1] })];
     expect(getPartnerGameStates(partner, games, EXPIRY_DAYS, undefined, now).plannedStreams).toEqual([]);
+  });
+});
+
+describe('isStale', () => {
+  const past = new Date('2026-11-01T18:00:00Z');
+  const future = new Date('2026-11-10T18:00:00Z');
+
+  it('is true when every scheduled time has passed', () => {
+    expect(isStale(game({ scheduledTimes: [past, new Date('2026-10-01T00:00:00Z')] }), now)).toBe(true);
+  });
+
+  it('is false when at least one scheduled time is in the future', () => {
+    expect(isStale(game({ scheduledTimes: [past, future] }), now)).toBe(false);
+  });
+
+  it('is false when there are no scheduled times', () => {
+    expect(isStale(game({}), now)).toBe(false);
+    expect(isStale(game({ scheduledTimes: [] }), now)).toBe(false);
+  });
+
+  it('is false when the game is done', () => {
+    expect(isStale(game({ scheduledTimes: [past], done: { date: past, streamingNotes: '' } }), now)).toBe(false);
+  });
+
+  it('is false when the game is trashed', () => {
+    expect(isStale(game({ scheduledTimes: [past], trashed: true }), now)).toBe(false);
+  });
+});
+
+describe('getPartnerGameStates and stale games', () => {
+  const partnerA: Partner = { id: 'A', name: 'A' };
+
+  it('excludes a committed game whose scheduled times have all passed from plannedStreams', () => {
+    const g = game({ asks: [ask(daysAgo(20), true)], scheduledTimes: [new Date('2026-11-01T18:00:00Z')] });
+    expect(getPartnerGameStates(partnerA, [g], EXPIRY_DAYS, undefined, now).plannedStreams).toEqual([]);
+  });
+
+  it('still includes a committed game with no scheduled times', () => {
+    const g = game({ asks: [ask(daysAgo(1), true)] });
+    expect(getPartnerGameStates(partnerA, [g], EXPIRY_DAYS, undefined, now).plannedStreams).toEqual([g]);
   });
 });

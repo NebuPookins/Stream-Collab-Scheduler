@@ -1,13 +1,10 @@
 import { Partner, Game } from '../types';
 import { calculateGameScoreForPartner } from './tagUtils';
-import { isAskPending } from './storeUtils';
+import { getPartnerGameStates, isAskPending } from './storeUtils';
 import { isCommitted } from './availability';
 
 const latestDate = (dates: Date[]): Date | undefined =>
   dates.length > 0 ? new Date(Math.max(...dates.map(date => date.getTime()))) : undefined;
-
-const earliestDate = (dates: Date[]): Date | undefined =>
-  dates.length > 0 ? new Date(Math.min(...dates.map(date => date.getTime()))) : undefined;
 
 export const calculateLastStreamed = (partner: Partner, games: Game[]): Date | undefined => {
   const gameDates = games
@@ -16,18 +13,6 @@ export const calculateLastStreamed = (partner: Partner, games: Game[]): Date | u
   const knownDates = partner.lastStreamedWith ? [new Date(partner.lastStreamedWith)] : [];
 
   return latestDate([...knownDates, ...gameDates]);
-};
-
-export const findNextScheduledStream = (partner: Partner, games: Game[], now: Date): Date | undefined => {
-  const futureScheduledTimes = games
-    .filter(game => !game.trashed && !game.done)
-    .filter(game => game.asks.some(ask => ask.partnerId === partner.id && isCommitted(ask, game.scheduledTimes ?? [])))
-    .flatMap(game => game.scheduledTimes ?? [])
-    .filter(scheduledTime => scheduledTime > now)
-    .map(scheduledTime => new Date(scheduledTime));
-
-  // Return the earliest future scheduled time
-  return earliestDate(futureScheduledTimes);
 };
 
 export const findLatestOpenAsk = (partner: Partner, games: Game[], now: Date, unansweredAskExpiryDays: number): Date | undefined => {
@@ -71,7 +56,9 @@ export const sortPartners = <P extends Partner>(
     gameScore: gameTags && gameTags.length > 0
       ? calculateGameScoreForPartner(gameTags, partner.lovesTags, partner.hatesTags)
       : 0,
-    nextStream: findNextScheduledStream(partner, games, now),
+    // Games the partner is committed to that aren't done or trashed: the same list the
+    // "Already streaming [...]" text shows.
+    plannedStreamCount: getPartnerGameStates(partner, games, unansweredAskExpiryDays, undefined, now).plannedStreams.length,
     latestOpenAsk: findLatestOpenAsk(partner, games, now, unansweredAskExpiryDays),
     lastStreamed: calculateLastStreamed(partner, games),
   }));
@@ -80,8 +67,8 @@ export const sortPartners = <P extends Partner>(
     .sort((a, b) =>
       // Primary sort: available partners first, then by busyUntil ascending
       compareOptionalDates(a.busyUntil, b.busyUntil, (aBusy, bBusy) => aBusy.getTime() - bBusy.getTime())
-      // Then: partners with planned streams go to the bottom, with streams furthest in the future first
-      || compareOptionalDates(a.nextStream, b.nextStream, (aNext, bNext) => bNext.getTime() - aNext.getTime())
+      // Then: partners with planned streams go to the bottom, those with the fewest planned streams first
+      || a.plannedStreamCount - b.plannedStreamCount
       // Then: game score (descending) - always 0 if no gameTags are provided
       || b.gameScore - a.gameScore
       // Then: partners without open asks first, then by most recent open ask date (earliest first)

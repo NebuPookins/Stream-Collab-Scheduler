@@ -36,6 +36,46 @@ describe('sortPartners', () => {
     expect(sorted).toEqual(['B', 'A']);
   });
 
+  it('puts partners committed to a game with no scheduled time after those with nothing planned', () => {
+    const games = [game({ asks: [ask('A', true)] })];
+    expect(sortedIds([partner('A'), partner('B')], games)).toEqual(['B', 'A']);
+  });
+
+  it('among partners with planned streams, puts those with fewer planned streams first', () => {
+    const games = [
+      game({ id: 'g1', asks: [ask('A', true), ask('B', true)], scheduledTimes: [daysFromNow(10)] }),
+      game({ id: 'g2', asks: [ask('A', true)], scheduledTimes: [daysFromNow(3)] }),
+    ];
+    expect(sortedIds([partner('A'), partner('B')], games)).toEqual(['B', 'A']);
+  });
+
+  it('among partners with planned streams, puts those with fewer planned streams first even if they score lower', () => {
+    const games = [
+      game({ id: 'g1', asks: [ask('A', true), ask('B', true)] }),
+      game({ id: 'g2', asks: [ask('A', true)] }),
+    ];
+    const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
+    const sorted = sortPartners([lover, partner('B')], games, 10, ['horror']).map(p => p.id);
+    expect(sorted).toEqual(['B', 'A']);
+  });
+
+  it('among partners with the same number of planned streams, puts higher game scores first', () => {
+    const games = [
+      game({ id: 'g1', asks: [ask('A', true)], scheduledTimes: [daysFromNow(3)] }),
+      game({ id: 'g2', asks: [ask('B', true)], scheduledTimes: [daysFromNow(10)] }),
+    ];
+    const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
+    const sorted = sortPartners([partner('B'), lover], games, 10, ['horror']).map(p => p.id);
+    expect(sorted).toEqual(['A', 'B']);
+  });
+
+  it('treats a partner whose only committed game is stale like one with nothing planned', () => {
+    const games = [game({ asks: [ask('A', true)], scheduledTimes: [daysFromNow(-3)] })];
+    const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
+    const sorted = sortPartners([partner('B'), lover], games, 10, ['horror']).map(p => p.id);
+    expect(sorted).toEqual(['A', 'B']);
+  });
+
   it('among partners with nothing planned, puts higher game scores first', () => {
     const lover: Partner = { ...partner('A'), lovesTags: ['horror'] };
     const hater: Partner = { ...partner('C'), hatesTags: ['horror'] };

@@ -63,6 +63,19 @@ export function isAskPending(game: Game, ask: AskRecord, now: Date, unansweredAs
   return !gameHasAllNeededConfirmations && !deadlinePassed && !askExpired;
 }
 
+/**
+ * A game is stale when it is still open (not done, not trashed) but every one of its
+ * scheduled times has already passed, so the user should mark it done or trash it.
+ * A game with no scheduled times is never stale.
+ */
+export function isStale(game: Game, now: Date): boolean {
+  const times = game.scheduledTimes ?? [];
+  return !game.done
+    && !game.trashed
+    && times.length > 0
+    && times.every(t => new Date(t).getTime() <= now.getTime());
+}
+
 export function getPartnerGameStates(
   partner: Partner,
   allGames: Game[],
@@ -78,7 +91,9 @@ export function getPartnerGameStates(
     });
 
   return {
-    plannedStreams: partnerAsks.filter(({ game, ask }) => isCommitted(ask, game.scheduledTimes ?? [])).map(({ game }) => game),
+    plannedStreams: partnerAsks
+      .filter(({ game, ask }) => isCommitted(ask, game.scheduledTimes ?? []) && !isStale(game, now))
+      .map(({ game }) => game),
     pendingAsks: partnerAsks
       .filter(({ game, ask }) => isAskPending(game, ask, now, unansweredAskExpiryDays))
       .map(({ game }) => game),

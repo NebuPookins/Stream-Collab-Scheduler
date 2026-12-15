@@ -9,7 +9,7 @@ import { saveStore } from '../storage';
 import { formatDate, formatDateTime, formatTimeOfDay, formatWeekday, getDatePickerFormat } from '../helpers/dateFormatter';
 import { getAllUniqueTags } from '../helpers/tagUtils';
 import { sortPartners } from '../helpers/partnerSorters';
-import { getSteamAppIdFromUrl, getSteamCoverUrl, getPartnerGameStates } from '../helpers/storeUtils'; // Added getPartnerGameStates
+import { getSteamAppIdFromUrl, getSteamCoverUrl, getPartnerGameStates, isStale } from '../helpers/storeUtils';
 import { isPartnerAvailable } from '../helpers/scheduleParser';
 import { candidateTimes, shouldShowAvailability, getAnswer, setAnswer, retimeAnswers, tallyTimes, isCommitted, hasReplied } from '../helpers/availability';
 import MarkdownNotesField from './MarkdownNotesField';
@@ -471,6 +471,11 @@ const GameDetailEditor: React.FC<GameEditorProps> = ({ store, setStore, gameInde
       <div className="row mb-3">
         <label className={`col-sm-${labelBoostrapColumns} col-form-label`}>Scheduled Times</label>
         <div className={`col-sm-${fieldBootstrapColumns}`}>
+          {isStale({ ...game, scheduledTimes, done: doneState }, new Date()) && (
+            <div className="alert alert-warning" role="alert">
+              ⏰ All scheduled times for this game have passed. Click "Mark as Done" if it was streamed, or "Move to Trash" if it won't be.
+            </div>
+          )}
           {scheduledTimes.length === 0 ? (
             <></>
           ) : (

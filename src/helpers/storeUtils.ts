@@ -41,11 +41,12 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Whether an ask is still waiting for a response that could matter: the game is active,
  * the partner hasn't replied (no 👍/👎 and no per-date answer for a current candidate time), the game still needs partners, the deadline hasn't passed,
- * and the ask was made within the last `unansweredAskExpiryDays` days. An ask with an
+ * the game isn't stale (see `isStale`: once every scheduled time has passed, a reply can't
+ * matter), and the ask was made within the last `unansweredAskExpiryDays` days. An ask with an
  * invalid askedOn date is treated as expired.
  */
 export function isAskPending(game: Game, ask: AskRecord, now: Date, unansweredAskExpiryDays: number): boolean {
-  if (game.trashed || game.done || hasReplied(ask, game.scheduledTimes ?? [])) {
+  if (game.trashed || game.done || isStale(game, now) || hasReplied(ask, game.scheduledTimes ?? [])) {
     return false;
   }
   const gameHasAllNeededConfirmations = game.desiredPartners <= committedAsks(game).length;

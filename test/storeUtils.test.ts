@@ -13,6 +13,7 @@ const ask = (askedOn: Date, confirmed: boolean | null = null): AskRecord => ({
 
 const t1 = new Date('2026-11-10T18:00:00Z');
 const t2 = new Date('2026-11-11T18:00:00Z');
+const past = new Date('2026-11-01T18:00:00Z');
 
 const game = (overrides: Partial<Game>): Game => ({
   id: 'g',
@@ -93,7 +94,6 @@ describe('getPartnerGameStates', () => {
 });
 
 describe('isStale', () => {
-  const past = new Date('2026-11-01T18:00:00Z');
   const future = new Date('2026-11-10T18:00:00Z');
 
   it('is true when every scheduled time has passed', () => {
@@ -129,5 +129,11 @@ describe('getPartnerGameStates and stale games', () => {
   it('still includes a committed game with no scheduled times', () => {
     const g = game({ asks: [ask(daysAgo(1), true)] });
     expect(getPartnerGameStates(partnerA, [g], EXPIRY_DAYS, undefined, now).plannedStreams).toEqual([g]);
+  });
+
+  it('excludes a game whose scheduled times have all passed from pendingAsks', () => {
+    const stale = game({ id: 'stale', asks: [ask(daysAgo(3))], scheduledTimes: [past] });
+    const open = game({ id: 'open', asks: [ask(daysAgo(3))], scheduledTimes: [past, t1] });
+    expect(getPartnerGameStates(partnerA, [stale, open], EXPIRY_DAYS, undefined, now).pendingAsks.map(g => g.id)).toEqual(['open']);
   });
 });

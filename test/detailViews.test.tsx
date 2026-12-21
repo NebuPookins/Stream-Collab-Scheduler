@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { Store } from '../src/types';
 import GameDetailView from '../src/components/GameDetailView';
 import PartnerDetailView from '../src/components/PartnerDetailView';
+import { saveStore } from '../src/storage';
 
 vi.mock('../src/storage', () => ({ saveStore: vi.fn(() => Promise.resolve()) }));
 
@@ -89,6 +90,10 @@ describe.each([
 });
 
 describe('game detail view transient state', () => {
+  beforeEach(() => {
+    vi.mocked(saveStore).mockClear();
+  });
+
   it('does not carry an open Ask dialog over to another game', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -102,6 +107,21 @@ describe('game detail view transient state', () => {
 
     act(() => navigate!('/games/g2'));
     expect(container.textContent).not.toContain('Request template');
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('leaves persistence to the App-level store effect', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(<Harness initialPath="/games/g1" onNavigate={() => {}} />));
+
+    const askButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Ask');
+    act(() => askButton!.click());
+
+    expect(saveStore).not.toHaveBeenCalled();
 
     act(() => root.unmount());
     container.remove();

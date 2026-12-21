@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import DatePicker from 'react-datepicker';
-import { saveStore } from '../storage';
 import 'react-datepicker/dist/react-datepicker.css';
 import { Store, AskRecord, Game, Partner } from '../types';
 import { getDatePickerFormat, formatDate, formatScheduledTimes, getEffectiveDeadline } from '../helpers/dateFormatter';
@@ -100,7 +99,6 @@ const PartnerDetailEditor: React.FC<PartnerEditorProps> = ({ store, setStore, id
     newPartners[idx] = updatedPartner;
     const newStore = { ...store, partners: newPartners };
     setStore(newStore);
-    saveStore(newStore);
   }, [name, lastStreamedWith, busyUntil, schedule, lovesTags, hatesTags, partner, idx, store, setStore]);
 
   // Only consider non-trashed games for events and relevantGames

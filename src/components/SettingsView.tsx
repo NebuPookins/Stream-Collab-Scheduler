@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Store, DateFormatOption } from '../types';
-import { saveStore } from '../storage';
 import { deserialize } from '../helpers/serializers';
 import { Link } from 'react-router-dom';
 
@@ -55,7 +54,6 @@ const SettingsView: React.FC<SettingsProps> = ({ store, setStore }) => {
     };
     const newStore = { ...store, settings: newSettings };
     setStore(newStore);
-    saveStore(newStore);
   }, [greyDays, unansweredExpiryDays, deadlineWarningDays, darkMode, dateFormat, defaultScheduledHour, defaultScheduledMinute, store, setStore]);
 
   const exportJSON = () => {

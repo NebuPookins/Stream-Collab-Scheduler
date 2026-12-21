@@ -5,7 +5,6 @@ import 'react-datepicker/dist/react-datepicker.css';
 import { formatDistanceToNow, set, startOfMinute } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { Store, AskRecord, Partner } from '../types';
-import { saveStore } from '../storage';
 import { formatDate, formatDateTime, formatTimeOfDay, formatWeekday, getDatePickerFormat } from '../helpers/dateFormatter';
 import { getAllUniqueTags } from '../helpers/tagUtils';
 import { sortPartners } from '../helpers/partnerSorters';
@@ -151,8 +150,7 @@ const GameDetailEditor: React.FC<GameEditorProps> = ({ store, setStore, gameInde
     const newGames = [...store.games];
     newGames[gameIndex] = updatedGame;
     const newStore = { ...store, games: newGames };
-    setStore(newStore); // Update local React state first
-    saveStore(newStore); // Then persist to storage
+    setStore(newStore);
   }, [name, deadline, desiredPartners, storeUrlInput, coverUrl, asks, tags, notes, doneState, scheduledTimes, game, gameIndex, store, setStore]);
 
 
@@ -262,7 +260,6 @@ const GameDetailEditor: React.FC<GameEditorProps> = ({ store, setStore, gameInde
       games: [...store.games, newGame]
     };
     setStore(newStore);
-    saveStore(newStore);
 
     // Navigate to the new game
     navigate(`/games/${newGame.id}`);

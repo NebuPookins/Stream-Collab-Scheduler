@@ -8,6 +8,7 @@ import { getAllUniqueTags, calculateGameScoreForPartner, getConflictingTags } fr
 import { formatDistanceToNow } from 'date-fns';
 import { isPartnerAvailable, getScheduleDescription } from '../helpers/scheduleParser';
 import { calculateLastStreamed } from '../helpers/partnerSorters';
+import { canAskPartnerAbout } from '../helpers/storeUtils';
 import { committedAsks } from '../helpers/availability';
 
 // Define interfaces for the combined event types
@@ -152,22 +153,9 @@ const PartnerDetailEditor: React.FC<PartnerEditorProps> = ({ store, setStore, id
   }, [nonTrashedGames, store.partners, id, partner.busyUntil]);
 
   const relevantGames = React.useMemo(() => {
+    const now = new Date();
     return nonTrashedGames
-      .filter(game => {
-        // Don't include games that are marked as done
-        if (game.done) {
-          return false;
-        }
-        const confirmedAsks = committedAsks(game).length;
-        if (game.desiredPartners <= confirmedAsks) {
-          return false;
-        }
-        // Don't include a game if we already have an AskRecord with the current partner for that game.
-        if (game.asks.some(ask => ask.partnerId === id)) {
-          return false;
-        }
-        return true;
-      })
+      .filter(game => canAskPartnerAbout(game, id, now))
       .map(game => {
         const score = calculateGameScoreForPartner(game.tags, partner.lovesTags, partner.hatesTags);
         

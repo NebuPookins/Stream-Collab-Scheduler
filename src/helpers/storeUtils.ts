@@ -46,10 +46,9 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
  * invalid askedOn date is treated as expired.
  */
 export function isAskPending(game: Game, ask: AskRecord, now: Date, unansweredAskExpiryDays: number): boolean {
-  if (game.trashed || game.done || isStale(game, now) || hasReplied(ask, game.scheduledTimes ?? [])) {
+  if (!needsPartners(game, now) || hasReplied(ask, game.scheduledTimes ?? [])) {
     return false;
   }
-  const gameHasAllNeededConfirmations = game.desiredPartners <= committedAsks(game).length;
   const deadlinePassed = game.deadline !== undefined && new Date(game.deadline) < now;
   const askedOnMs = new Date(ask.askedOn).getTime();
   if (Number.isNaN(askedOnMs)) {
@@ -61,7 +60,7 @@ export function isAskPending(game: Game, ask: AskRecord, now: Date, unansweredAs
     });
   }
   const askExpired = Number.isNaN(askedOnMs) || now.getTime() - askedOnMs > unansweredAskExpiryDays * DAY_MS;
-  return !gameHasAllNeededConfirmations && !deadlinePassed && !askExpired;
+  return !deadlinePassed && !askExpired;
 }
 
 /**
@@ -99,4 +98,23 @@ export function getPartnerGameStates(
       .filter(({ game, ask }) => isAskPending(game, ask, now, unansweredAskExpiryDays))
       .map(({ game }) => game),
   };
+}
+
+/**
+ * Whether the game is open (not done, trashed or stale; see `isStale`) and still has
+ * fewer committed partners (see `committedAsks`) than `desiredPartners`.
+ */
+export function needsPartners(game: Game, now: Date): boolean {
+  return !game.done
+    && !game.trashed
+    && !isStale(game, now)
+    && committedAsks(game).length < game.desiredPartners;
+}
+
+/**
+ * Whether the game is worth asking the partner about: it `needsPartners` and the
+ * partner hasn't been asked about it yet.
+ */
+export function canAskPartnerAbout(game: Game, partnerId: string, now: Date): boolean {
+  return !game.asks.some(ask => ask.partnerId === partnerId) && needsPartners(game, now);
 }

@@ -1,5 +1,5 @@
 import { AskRecord, Game, Partner } from '../src/types';
-import { DAY_MS, getPartnerGameStates, isAskPending, isStale } from '../src/helpers/storeUtils';
+import { DAY_MS, canAskPartnerAbout, getPartnerGameStates, isAskPending, isStale } from '../src/helpers/storeUtils';
 
 const EXPIRY_DAYS = 10;
 const now = new Date('2026-11-02T12:00:00Z');
@@ -135,5 +135,39 @@ describe('getPartnerGameStates and stale games', () => {
     const stale = game({ id: 'stale', asks: [ask(daysAgo(3))], scheduledTimes: [past] });
     const open = game({ id: 'open', asks: [ask(daysAgo(3))], scheduledTimes: [past, t1] });
     expect(getPartnerGameStates(partnerA, [stale, open], EXPIRY_DAYS, undefined, now).pendingAsks.map(g => g.id)).toEqual(['open']);
+  });
+});
+
+describe('canAskPartnerAbout', () => {
+  const B = 'B';
+
+  it('allows an open game that needs partners and has not asked the partner', () => {
+    expect(canAskPartnerAbout(game({ scheduledTimes: [t1] }), B, now)).toBe(true);
+  });
+
+  it('allows a game with no scheduled times', () => {
+    expect(canAskPartnerAbout(game({}), B, now)).toBe(true);
+  });
+
+  it('allows a game with at least one scheduled time still ahead', () => {
+    expect(canAskPartnerAbout(game({ scheduledTimes: [past, t1] }), B, now)).toBe(true);
+  });
+
+  it('rejects a stale game whose scheduled times have all passed', () => {
+    expect(canAskPartnerAbout(game({ scheduledTimes: [past] }), B, now)).toBe(false);
+  });
+
+  it('rejects done and trashed games', () => {
+    expect(canAskPartnerAbout(game({ done: { date: past, streamingNotes: '' } }), B, now)).toBe(false);
+    expect(canAskPartnerAbout(game({ trashed: true }), B, now)).toBe(false);
+  });
+
+  it('rejects a game that already has enough committed partners', () => {
+    const full = game({ desiredPartners: 1, asks: [ask(daysAgo(1), true)] });
+    expect(canAskPartnerAbout(full, B, now)).toBe(false);
+  });
+
+  it('rejects a game where the partner was already asked', () => {
+    expect(canAskPartnerAbout(game({ asks: [{ ...ask(daysAgo(1)), partnerId: B }] }), B, now)).toBe(false);
   });
 });
